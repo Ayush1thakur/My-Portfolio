@@ -2,6 +2,7 @@ package com.portfolio.model;
 
 import com.fasterxml.jackson.annotation.JsonBackReference;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Size;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,8 +15,10 @@ public class SubProject {
     private Long id;
 
     @Column(nullable = false)
+    @Size(max = 255)
     private String name;
 
+    @Size(max = 255)
     private String technologies;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -26,7 +29,7 @@ public class SubProject {
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "sub_project_bullets", joinColumns = @JoinColumn(name = "sub_project_id"))
     @Column(name = "bullet", length = 1000)
-    private List<String> bullets = new ArrayList<>();
+    private List<@Size(max = 1000) String> bullets = new ArrayList<>();
 
     public SubProject() {
     }

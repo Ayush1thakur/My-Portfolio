@@ -1,137 +1,49 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL 
-  ? `${import.meta.env.VITE_API_BASE_URL.replace(/\/$/, '')}/api` 
-  : '/api');
+const configuredBase = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '');
+// The standalone index.html can be opened straight from disk, where there is no server origin.
+const localBase = window.location.protocol === 'file:' ? 'http://localhost:8081' : '';
+const API_BASE = `${configuredBase || localBase}/api`;
 
-export async function checkBackendHealth() {
-  const startTime = performance.now();
+async function request(path, { method = 'GET', token, body } = {}) {
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+  let res;
   try {
-    const res = await fetch(`${API_BASE}/health`);
-    const duration = Math.round(performance.now() - startTime);
-    if (!res.ok) {
-      throw new Error(`HTTP error! status: ${res.status}`);
-    }
-    const data = await res.json();
-    return { ok: true, data, duration };
-  } catch (err) {
-    const duration = Math.round(performance.now() - startTime);
-    return { ok: false, error: err.message, duration };
+    res = await fetch(API_BASE + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new Error('Could not reach the server. Try again in a moment.');
   }
-}
 
-export async function fetchPortfolio() {
-  const res = await fetch(`${API_BASE}/portfolio`);
-  if (!res.ok) throw new Error(`Failed to fetch portfolio: ${res.status}`);
-  return await res.json();
-}
-
-// Authentication API
-export async function loginAdmin(username, password) {
-  const res = await fetch(`${API_BASE}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password })
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.message || 'Authentication failed');
+  const payload = await res.json().catch(() => null);
+  if (!res.ok || !payload) {
+    const error = new Error(payload?.message || `Request failed (${res.status})`);
+    error.status = res.status;
+    throw error;
   }
-  return data;
+  return payload.data;
 }
 
-export async function verifyAdminSession(token) {
-  const res = await fetch(`${API_BASE}/auth/verify`, {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  return res.ok;
-}
+export const fetchPortfolio = () => request('/portfolio');
 
-// Protected Admin CRUD Operations
-export async function updateAdminProfile(token, profile) {
-  const res = await fetch(`${API_BASE}/admin/profile`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`
-    },
-    body: JSON.stringify(profile)
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || 'Failed to update profile');
-  return data;
-}
+export const login = (username, password) =>
+  request('/auth/login', { method: 'POST', body: { username, password } });
+export const verifySession = (token) => request('/auth/verify', { token });
+export const logout = (token) => request('/auth/logout', { method: 'POST', token });
 
-export async function createAdminProject(token, project) {
-  const res = await fetch(`${API_BASE}/admin/projects`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`
-    },
-    body: JSON.stringify(project)
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || 'Failed to create project');
-  return data;
-}
-
-export async function updateAdminProject(token, id, project) {
-  const res = await fetch(`${API_BASE}/admin/projects/${id}`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`
-    },
-    body: JSON.stringify(project)
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || 'Failed to update project');
-  return data;
-}
-
-export async function deleteAdminProject(token, id) {
-  const res = await fetch(`${API_BASE}/admin/projects/${id}`, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || 'Failed to delete project');
-  return data;
-}
-
-export async function createAdminSubProject(token, subProject) {
-  const res = await fetch(`${API_BASE}/admin/subprojects`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`
-    },
-    body: JSON.stringify(subProject)
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || 'Failed to create sub-project');
-  return data;
-}
-
-export async function deleteAdminSubProject(token, id) {
-  const res = await fetch(`${API_BASE}/admin/subprojects/${id}`, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || 'Failed to delete sub-project');
-  return data;
-}
-
-export async function updateAdminCertifications(token, certs) {
-  const res = await fetch(`${API_BASE}/admin/certifications`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`
-    },
-    body: JSON.stringify(certs)
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || 'Failed to update certifications');
-  return data;
-}
+export const updateProfile = (token, profile) =>
+  request('/admin/profile', { method: 'PUT', token, body: profile });
+export const createProject = (token, project) =>
+  request('/admin/projects', { method: 'POST', token, body: project });
+export const deleteProject = (token, id) =>
+  request(`/admin/projects/${id}`, { method: 'DELETE', token });
+export const createSubProject = (token, subProject) =>
+  request('/admin/subprojects', { method: 'POST', token, body: subProject });
+export const deleteSubProject = (token, id) =>
+  request(`/admin/subprojects/${id}`, { method: 'DELETE', token });
+export const updateCertifications = (token, certifications) =>
+  request('/admin/certifications', { method: 'PUT', token, body: certifications });

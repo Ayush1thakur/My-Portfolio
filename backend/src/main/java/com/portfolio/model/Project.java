@@ -1,6 +1,7 @@
 package com.portfolio.model;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,14 +15,20 @@ public class Project {
     private Long id;
 
     @Column(nullable = false)
+    @Size(max = 255)
     private String title;
 
     @Column(length = 1000)
+    @Size(max = 1000)
     private String description;
 
+    @Size(max = 255)
     private String technologies;
+    @Size(max = 255)
     private String githubUrl;
+    @Size(max = 255)
     private String liveUrl;
+    @Size(max = 255)
     private String category;
     private boolean featured;
     private int displayOrder;
@@ -29,7 +36,7 @@ public class Project {
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "project_bullets", joinColumns = @JoinColumn(name = "project_id"))
     @Column(name = "bullet", length = 1000)
-    private List<String> bullets = new ArrayList<>();
+    private List<@Size(max = 1000) String> bullets = new ArrayList<>();
 
     private LocalDateTime createdAt = LocalDateTime.now();
 

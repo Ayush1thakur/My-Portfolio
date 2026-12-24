@@ -1,101 +1,71 @@
 # My-Portfolio
 
-A fullstack portfolio application engineered with **Java Spring Boot 3** and **React (Vite)**, powered by **Neon Serverless PostgreSQL**.
+A full-stack portfolio built with **Java Spring Boot 3** and **React (Vite)**, backed by **Neon Serverless PostgreSQL**.
 
----
-
-## 🏗️ Architecture & Scalable Folder Structure
+## Structure
 
 ```
-My Portfolio/
-├── backend/                       # Spring Boot 3.4.3 (Java 21) REST API
-│   ├── mvnw / mvnw.cmd            # Maven Wrapper
-│   ├── pom.xml                    # Spring Boot dependencies (JPA, Postgres, Web)
-│   └── src/
-│       ├── main/
-│       │   ├── java/com/portfolio/
-│       │   │   ├── BackendApplication.java     # Main Entry Point
-│       │   │   ├── config/                     # Web & CORS Configuration
-│       │   │   │   └── WebConfig.java
-│       │   │   ├── controller/                 # REST Controllers
-│       │   │   │   ├── HealthController.java   # GET /api/health (Test route)
-│       │   │   │   └── ProjectController.java  # GET/POST /api/projects
-│       │   │   ├── model/                      # JPA Entities & DTOs
-│       │   │   │   ├── ApiResponse.java
-│       │   │   │   └── Project.java
-│       │   │   ├── repository/                 # Spring Data JPA Repositories
-│       │   │   │   └── ProjectRepository.java
-│       │   │   └── service/                    # Business Logic & Seed Data
-│       │   │       └── ProjectService.java
-│       │   └── resources/
-│       │       ├── application.properties      # Main Config (Dev fallback & Neon)
-│       │       └── application-neon.properties # Production Neon PostgreSQL Config
-│       └── test/
-├── frontend/                      # React 19 + Vite Application
-│   ├── index.html
-│   ├── package.json
-│   ├── vite.config.js             # Vite config with backend proxy (:8081)
-│   └── src/
-│       ├── App.jsx                # Main Portfolio UI
-│       ├── index.css              # Custom Dark-Mode Design System
-│       ├── components/            # Modular React Components
-│       │   ├── Navbar.jsx
-│       │   ├── Hero.jsx
-│       │   ├── BackendStatusCard.jsx # Live Test Route UI for /api/health
-│       │   ├── ProjectsSection.jsx   # Live JPA Data & POST Project Form
-│       │   ├── NeonGuideCard.jsx     # Neon DB setup steps
-│       │   ├── Footer.jsx
-│       │   └── Icons.jsx
-│       └── services/
-│           └── api.js             # API client calls
-├── neon.ts                        # Neon configuration definition
-├── package.json                   # Root package metadata
-└── .gitignore                     # Monorepo gitignore rules
+backend/                        Spring Boot REST API (Java 21)
+  src/main/java/com/portfolio/
+    config/                     CORS, admin authentication, error responses
+    controller/                 /api/portfolio, /api/admin, /api/auth, /api/health
+    model/  repository/         JPA entities and repositories
+    service/                    Portfolio data, sessions, login rate limiting
+  src/main/resources/static/    Generated copy of the site (see below)
+frontend/                       React application
+  src/Portfolio.jsx             Public page
+  src/Admin.jsx                 Admin page (/admin or #admin)
+  src/defaultPortfolio.js       Content shown while the API is unreachable
+  src/index.css, src/App.css    Design tokens and styles
+  scripts/build-standalone.js   Generates the standalone pages
+index.html, admin.html          Generated, opens straight from disk
 ```
 
----
+`index.html` and `admin.html` in the root and in `backend/src/main/resources/static/` are generated.
+Edit the React source, then run `npm run build:standalone` in `frontend/`.
 
-## ⚡ Quick Start
+## Run locally
 
-### 1. Backend (Spring Boot 3)
-```bash
+Backend, on `http://localhost:8081` (PowerShell):
+
+```powershell
 cd backend
+$env:ADMIN_PASSWORD="choose-a-password"
 ./mvnw.cmd spring-boot:run
 ```
-- Server runs on: `http://localhost:8081`
-- Test health route: `http://localhost:8081/api/health`
-- Test projects route: `http://localhost:8081/api/projects`
-- In-memory H2 DB console: `http://localhost:8081/h2-console`
 
-### 2. Frontend (React + Vite)
+Frontend, on `http://localhost:5173`:
+
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-- UI available at: `http://localhost:5173`
 
----
+Tests: `./mvnw.cmd test` in `backend/`.
 
-## 🐘 Neon Database Setup
+## Configuration
 
-The project is linked to Neon Project `green-lab-52718513` on branch `production`.
+Backend environment variables:
 
-To authenticate and deploy Neon configuration:
-```bash
-# 1. Login to Neon via your browser
-neon login
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `ADMIN_PASSWORD` | none | Admin password, applied on every start. If unset, an existing account keeps its password and a new account gets a random one, printed in the log. |
+| `ADMIN_USERNAME` | `Ayush` | Admin username |
+| `CORS_ALLOWED_ORIGINS` | `*` | Comma-separated sites allowed to call the API |
+| `H2_CONSOLE_ENABLED` | `false` | Enables `/h2-console` for local debugging |
+| `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | in-memory H2 | Database connection |
+| `PORT` | `8081` | HTTP port |
 
-# 2. Link the repository to your Neon project
-neon link --project-id green-lab-52718513 --branch production -y
+Frontend build variable: `VITE_API_BASE_URL`, the backend address when it is hosted on a different domain.
 
-# 3. Deploy Neon configuration
-neon deploy
-```
-To run Spring Boot directly against your Neon database:
-```bash
+## Neon database
+
+Use the JDBC form of the connection string:
+
+```powershell
 cd backend
-$env:NEON_DATABASE_URL="your-neon-postgres-connection-string"
+$env:NEON_DATABASE_URL="jdbc:postgresql://HOST/DATABASE?sslmode=require&user=USER&password=PASSWORD"
 $env:SPRING_PROFILES_ACTIVE="neon"
 ./mvnw.cmd spring-boot:run
 ```

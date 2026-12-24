@@ -1,6 +1,7 @@
 package com.portfolio.model;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 
 @Entity
@@ -12,23 +13,36 @@ public class PersonalInfo {
     private Long id;
 
     @Column(nullable = false)
+    @Size(max = 255)
     private String fullName;
 
     @Column(nullable = false)
+    @Size(max = 255)
     private String title;
 
+    @Size(max = 255)
     private String currentCompany;
+    @Size(max = 255)
     private String college;
+    @Size(max = 255)
     private String location;
+    @Size(max = 255)
     private String statusBadge;
+    @Size(max = 255)
     private String email;
+    @Size(max = 255)
     private String phone;
+    @Size(max = 255)
     private String linkedInUrl;
+    @Size(max = 255)
     private String githubUrl;
+    @Size(max = 255)
     private String avatarUrl;
+    @Size(max = 255)
     private String resumeUrl;
 
     @Column(length = 2000)
+    @Size(max = 2000)
     private String summary;
 
     private LocalDateTime updatedAt = LocalDateTime.now();

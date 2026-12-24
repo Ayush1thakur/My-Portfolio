@@ -1,7 +1,9 @@
 package com.portfolio.controller;
 
 import com.portfolio.model.ApiResponse;
-import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -9,20 +11,16 @@ import org.springframework.web.bind.annotation.RestController;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
-import java.util.HashMap;
+import java.sql.SQLException;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
 public class HealthController {
 
+    private static final Logger log = LoggerFactory.getLogger(HealthController.class);
+
     private final DataSource dataSource;
-
-    @Value("${neon.project.id:green-lab-52718513}")
-    private String neonProjectId;
-
-    @Value("${neon.project.branch:production}")
-    private String neonBranch;
 
     public HealthController(DataSource dataSource) {
         this.dataSource = dataSource;
@@ -30,24 +28,19 @@ public class HealthController {
 
     @GetMapping("/health")
     public ResponseEntity<ApiResponse<Map<String, Object>>> checkHealth() {
-        Map<String, Object> healthInfo = new HashMap<>();
-        healthInfo.put("status", "UP");
-        healthInfo.put("framework", "Spring Boot 3.4.3");
+        boolean connected = isDatabaseReachable();
+        var body = new ApiResponse<Map<String, Object>>(connected,
+                connected ? "Backend and database are operational" : "Database is unreachable",
+                Map.of("status", connected ? "UP" : "DOWN", "databaseConnected", connected));
+        return ResponseEntity.status(connected ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE).body(body);
+    }
 
-        boolean dbConnected = false;
-        String dbProduct = "Unknown";
+    private boolean isDatabaseReachable() {
         try (Connection connection = dataSource.getConnection()) {
-            dbConnected = !connection.isClosed();
-            dbProduct = connection.getMetaData().getDatabaseProductName();
-        } catch (Exception e) {
-            dbProduct = "Connection error: " + e.getMessage();
+            return connection.isValid(2);
+        } catch (SQLException e) {
+            log.warn("Database health check failed", e);
+            return false;
         }
-
-        healthInfo.put("databaseConnected", dbConnected);
-        healthInfo.put("databaseDetails", dbProduct);
-        healthInfo.put("neonProjectId", neonProjectId);
-        healthInfo.put("neonBranch", neonBranch);
-
-        return ResponseEntity.ok(ApiResponse.ok("Backend and Database are operational", healthInfo));
     }
 }

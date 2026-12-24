@@ -6,11 +6,10 @@ import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.NoSuchElementException;
+import java.util.stream.IntStream;
 
 @Service
 public class PortfolioService {
@@ -23,11 +22,7 @@ public class PortfolioService {
     private final EducationRepository educationRepository;
     private final SkillCategoryRepository skillCategoryRepository;
 
-    private final List<String> currentCertifications = new CopyOnWriteArrayList<>(Arrays.asList(
-            "Microsoft Certified: Azure Fundamentals (AZ-900) & Cloud Infrastructure",
-            "Generative AI & Agent Engineering: LangChain, LangGraph & FastMCP",
-            "Enterprise Java Spring Boot, Microservices & Spring Data JPA"
-    ));
+    private final CertificationRepository certificationRepository;
 
     public PortfolioService(PersonalInfoRepository personalInfoRepository,
                             ImpactMetricRepository impactMetricRepository,
@@ -35,7 +30,8 @@ public class PortfolioService {
                             SubProjectRepository subProjectRepository,
                             ProjectRepository projectRepository,
                             EducationRepository educationRepository,
-                            SkillCategoryRepository skillCategoryRepository) {
+                            SkillCategoryRepository skillCategoryRepository,
+                            CertificationRepository certificationRepository) {
         this.personalInfoRepository = personalInfoRepository;
         this.impactMetricRepository = impactMetricRepository;
         this.experienceRepository = experienceRepository;
@@ -43,6 +39,7 @@ public class PortfolioService {
         this.projectRepository = projectRepository;
         this.educationRepository = educationRepository;
         this.skillCategoryRepository = skillCategoryRepository;
+        this.certificationRepository = certificationRepository;
     }
 
     @PostConstruct
@@ -182,17 +179,38 @@ public class PortfolioService {
                     Arrays.asList("Azure", "Azure DevOps", "Playwright", "App Insights", "Git")
             ));
         }
-    }
 
-    public List<String> getCertifications() {
-        return new ArrayList<>(currentCertifications);
-    }
-
-    public void updateCertifications(List<String> newCerts) {
-        if (newCerts != null) {
-            currentCertifications.clear();
-            currentCertifications.addAll(newCerts);
+        // 7. Seed Certifications
+        if (certificationRepository.count() == 0) {
+            saveCertifications(List.of(
+                    "Microsoft Certified: Azure Fundamentals (AZ-900) & Cloud Infrastructure",
+                    "Generative AI & Agent Engineering: LangChain, LangGraph & FastMCP",
+                    "Enterprise Java Spring Boot, Microservices & Spring Data JPA"
+            ));
         }
+    }
+
+    // CRUD: Certifications
+    public List<String> getCertifications() {
+        return certificationRepository.findAllByOrderByDisplayOrderAsc().stream()
+                .map(Certification::getName)
+                .toList();
+    }
+
+    @Transactional
+    public List<String> updateCertifications(List<String> names) {
+        if (names.stream().anyMatch(name -> name == null || name.isBlank() || name.length() > 500)) {
+            throw new IllegalArgumentException("Each certification must be between 1 and 500 characters");
+        }
+        certificationRepository.deleteAllInBatch();
+        saveCertifications(names);
+        return getCertifications();
+    }
+
+    private void saveCertifications(List<String> names) {
+        certificationRepository.saveAll(IntStream.range(0, names.size())
+                .mapToObj(i -> new Certification(names.get(i).trim(), i + 1))
+                .toList());
     }
 
     @Transactional(readOnly = true)
@@ -231,14 +249,19 @@ public class PortfolioService {
 
     // CRUD: Projects
     @Transactional
-    public Project saveProject(Project project) {
+    public Project createProject(Project project) {
+        requireText(project.getTitle(), "title");
+        project.setId(null); // always insert; a client-supplied id must not overwrite another project
+        if (project.getDisplayOrder() == 0) {
+            project.setDisplayOrder((int) projectRepository.count() + 1);
+        }
         return projectRepository.save(project);
     }
 
     @Transactional
     public Project updateProject(Long id, Project updated) {
         Project existing = projectRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Project not found with id: " + id));
+                .orElseThrow(() -> new NoSuchElementException("Project not found with id: " + id));
         if (updated.getTitle() != null) existing.setTitle(updated.getTitle());
         if (updated.getDescription() != null) existing.setDescription(updated.getDescription());
         if (updated.getTechnologies() != null) existing.setTechnologies(updated.getTechnologies());
@@ -252,29 +275,38 @@ public class PortfolioService {
 
     @Transactional
     public void deleteProject(Long id) {
+        if (!projectRepository.existsById(id)) {
+            throw new NoSuchElementException("Project not found with id: " + id);
+        }
         projectRepository.deleteById(id);
     }
 
     // CRUD: Company Subprojects
     @Transactional
     public SubProject addSubProject(Long experienceId, SubProject subProject) {
-        Experience exp;
-        if (experienceId != null) {
-            exp = experienceRepository.findById(experienceId)
-                    .orElseGet(() -> experienceRepository.findFirstByOrderByDisplayOrderAsc().orElse(null));
-        } else {
-            exp = experienceRepository.findFirstByOrderByDisplayOrderAsc().orElse(null);
-        }
-        if (exp != null) {
-            exp.addSubProject(subProject);
-            experienceRepository.save(exp);
-            return subProject;
-        }
+        requireText(subProject.getName(), "name");
+        subProject.setId(null);
+        Experience experience = (experienceId != null
+                ? experienceRepository.findById(experienceId)
+                : experienceRepository.findFirstByOrderByDisplayOrderAsc())
+                .orElseThrow(() -> new NoSuchElementException("Experience not found"));
+        experience.addSubProject(subProject);
         return subProjectRepository.save(subProject);
     }
 
     @Transactional
     public void deleteSubProject(Long id) {
-        subProjectRepository.deleteById(id);
+        SubProject subProject = subProjectRepository.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("Company project not found with id: " + id));
+        if (subProject.getExperience() != null) {
+            subProject.getExperience().getSubProjects().remove(subProject);
+        }
+        subProjectRepository.delete(subProject);
+    }
+
+    private static void requireText(String value, String field) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(field + " is required");
+        }
     }
 }

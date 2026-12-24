@@ -2,94 +2,66 @@ package com.portfolio.controller;
 
 import com.portfolio.model.ApiResponse;
 import com.portfolio.service.AuthService;
+import com.portfolio.service.LoginRateLimiter;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
     private final AuthService authService;
+    private final LoginRateLimiter rateLimiter;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, LoginRateLimiter rateLimiter) {
         this.authService = authService;
+        this.rateLimiter = rateLimiter;
     }
 
-    public static class LoginRequest {
-        private String username;
-        private String password;
-
-        public String getUsername() {
-            return username;
-        }
-
-        public void setUsername(String username) {
-            this.username = username;
-        }
-
-        public String getPassword() {
-            return password;
-        }
-
-        public void setPassword(String password) {
-            this.password = password;
-        }
+    public record LoginRequest(@NotBlank String username, @NotBlank String password) {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> login(@RequestBody LoginRequest request) {
-        if (request == null || request.getUsername() == null || request.getPassword() == null) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(ApiResponse.error("Username and password are required"));
+    public ResponseEntity<ApiResponse<Map<String, Object>>> login(@Valid @RequestBody LoginRequest request,
+                                                                  HttpServletRequest http) {
+        String client = http.getRemoteAddr();
+        if (rateLimiter.isBlocked(client)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(ApiResponse.error("Too many failed attempts. Try again in 15 minutes."));
         }
 
-        Optional<String> tokenOpt = authService.authenticate(request.getUsername(), request.getPassword());
-        if (tokenOpt.isPresent()) {
-            String token = tokenOpt.get();
-            Map<String, Object> data = new HashMap<>();
-            data.put("token", token);
-            data.put("username", request.getUsername());
-            data.put("role", "ROLE_ADMIN");
-            return ResponseEntity.ok(ApiResponse.ok("Login successful. Admin session established.", data));
-        } else {
+        String token = authService.authenticate(request.username(), request.password()).orElse(null);
+        if (token == null) {
+            rateLimiter.recordFailure(client);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(ApiResponse.error("Invalid credentials. Access restricted to administrator."));
+                    .body(ApiResponse.error("Incorrect username or password."));
         }
+
+        rateLimiter.reset(client);
+        return ResponseEntity.ok(ApiResponse.ok("Signed in",
+                Map.of("token", token, "username", request.username(), "role", "ROLE_ADMIN")));
     }
 
     @GetMapping("/verify")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> verify(@RequestHeader(value = "Authorization", required = false) String authHeader) {
-        String token = extractToken(authHeader);
-        if (token != null && authService.validateAdminToken(token)) {
-            var session = authService.getSession(token).orElseThrow();
-            Map<String, Object> data = new HashMap<>();
-            data.put("username", session.getUsername());
-            data.put("role", session.getRole());
-            data.put("valid", true);
-            return ResponseEntity.ok(ApiResponse.ok("Session is valid", data));
-        }
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ApiResponse.error("Invalid or expired session token"));
+    public ResponseEntity<ApiResponse<Map<String, Object>>> verify(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        return authService.getSession(AuthService.extractBearerToken(authHeader))
+                .map(session -> ResponseEntity.ok(ApiResponse.ok("Session is valid",
+                        Map.<String, Object>of("username", session.username(), "role", session.role(), "valid", true))))
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(ApiResponse.error("Invalid or expired session token")));
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<ApiResponse<String>> logout(@RequestHeader(value = "Authorization", required = false) String authHeader) {
-        String token = extractToken(authHeader);
-        if (token != null) {
-            authService.invalidateToken(token);
-        }
+    public ResponseEntity<ApiResponse<String>> logout(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        authService.invalidateToken(AuthService.extractBearerToken(authHeader));
         return ResponseEntity.ok(ApiResponse.ok("Logged out successfully", "Session ended"));
-    }
-
-    private String extractToken(String header) {
-        if (header != null && header.startsWith("Bearer ")) {
-            return header.substring(7).trim();
-        }
-        return null;
     }
 }
