@@ -6,7 +6,9 @@
   --line: #e3e6e9;
   --accent: #1d5c8f;
   --danger: #b3261e;
+  --success: #1c7a4b;
   --ease: 160ms ease-out;
+  --glide: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-theme='dark'] {
@@ -17,6 +19,7 @@
   --line: #2a2f34;
   --accent: #8abbe4;
   --danger: #f2a19b;
+  --success: #7fd0a5;
 }
 
 *,
@@ -26,6 +29,8 @@
 }
 
 html {
+  /* Scales gently with the screen: 16px on phones, about 20px on a 1920px display */
+  font-size: clamp(1rem, 0.6rem + 0.55vw, 1.3rem);
   scroll-behavior: smooth;
   scroll-padding-top: 5rem;
   -webkit-text-size-adjust: 100%;
@@ -35,7 +40,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 400 1rem/1.6 'Hanken Grotesk', 'Segoe UI', system-ui, sans-serif;
+  font: 400 1rem/1.6 Inter, 'Segoe UI', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   transition: background-color var(--ease), color var(--ease);
 }

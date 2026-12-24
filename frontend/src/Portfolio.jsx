@@ -1,7 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Menu, X } from 'lucide-react';
 
 const year = new Date().getFullYear();
+
+const SECTIONS = [
+  ['experience', 'Experience'],
+  ['projects', 'Projects'],
+  ['skills', 'Skills'],
+  ['education', 'Education'],
+  ['contact', 'Contact'],
+];
+
+// Served from a domain root the admin page is /admin. From disk or a subfolder it is #admin.
+const adminHref = () =>
+  window.location.protocol !== 'file:' && /^\/(index\.html)?$/.test(window.location.pathname)
+    ? '/admin'
+    : '#admin';
+
+function openAdmin(event) {
+  if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  window.history.pushState({}, '', adminHref());
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  window.scrollTo(0, 0);
+}
 
 const techList = (technologies) =>
   (technologies || '').split(',').map((t) => t.trim()).filter(Boolean).join(', ');
@@ -16,8 +38,25 @@ function ExternalLink({ href, children }) {
 }
 
 function Section({ id, title, children }) {
+  const ref = useRef(null);
+  const [visible, setVisible] = useState(false);
+
+  // Reveal once, the first time the section scrolls into view.
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        setVisible(true);
+        observer.disconnect();
+      },
+      { rootMargin: '0px 0px -12% 0px' },
+    );
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <section id={id} className="section">
+    <section id={id} ref={ref} className={visible ? 'section visible' : 'section'}>
       <h2>{title}</h2>
       <div className="section-body">{children}</div>
     </section>
@@ -27,11 +66,14 @@ function Section({ id, title, children }) {
 function Work({ name, technologies, description, bullets, href }) {
   return (
     <article className="work">
-      <div className="row">
-        <h4>{name}</h4>
-        {href && <ExternalLink href={href}>Source</ExternalLink>}
+      <div>
+        <div className="row">
+          <h4>{name}</h4>
+          {href && <ExternalLink href={href}>Source</ExternalLink>}
+        </div>
+        {description && <p>{description}</p>}
+        <p className="meta">{techList(technologies)}</p>
       </div>
-      {description && <p>{description}</p>}
       {bullets?.length > 0 && (
         <ul>
           {bullets.map((bullet) => (
@@ -39,7 +81,6 @@ function Work({ name, technologies, description, bullets, href }) {
           ))}
         </ul>
       )}
-      <p className="meta">{techList(technologies)}</p>
     </article>
   );
 }
@@ -73,6 +114,57 @@ function ContactRow({ label, value, href }) {
   );
 }
 
+function Header({ name, themeButton }) {
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState('');
+
+  // Mark the section crossing the upper part of the screen as current.
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) =>
+        entries.forEach(({ isIntersecting, target }) =>
+          setCurrent((previous) => {
+            if (isIntersecting) return target.id;
+            return previous === target.id ? '' : previous;
+          }),
+        ),
+      { rootMargin: '-30% 0px -69% 0px' },
+    );
+    SECTIONS.forEach(([id]) => observer.observe(document.getElementById(id)));
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <header className="site-header" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+      <a className="site-name" href="#main">{name}</a>
+      <nav id="site-nav" aria-label="Main" className={open ? 'open' : undefined}>
+        {SECTIONS.map(([id, label]) => (
+          <a
+            key={id}
+            href={`#${id}`}
+            aria-current={current === id ? 'true' : undefined}
+            onClick={() => setOpen(false)}
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
+      <a className="button secondary small" href={adminHref()} onClick={openAdmin}>Admin</a>
+      {themeButton}
+      <button
+        type="button"
+        className="icon-button menu-button"
+        aria-expanded={open}
+        aria-controls="site-nav"
+        aria-label={open ? 'Close menu' : 'Open menu'}
+        onClick={() => setOpen(!open)}
+      >
+        {open ? <X size={20} /> : <Menu size={20} />}
+      </button>
+    </header>
+  );
+}
+
 export default function Portfolio({ data, themeButton }) {
   const person = data.personalInfo ?? {};
   const { metrics = [], experiences = [], projects = [], skills = [], education = [], certifications = [] } = data;
@@ -81,50 +173,45 @@ export default function Portfolio({ data, themeButton }) {
   return (
     <div className="page">
       <a className="skip-link" href="#main">Skip to content</a>
-      <header className="site-header">
-        <a className="site-name" href="#main">{person.fullName}</a>
-        <nav aria-label="Main">
-          <a href="#experience">Experience</a>
-          <a href="#projects">Projects</a>
-          <a href="#skills">Skills</a>
-          <a href="#contact">Contact</a>
-        </nav>
-        {themeButton}
-      </header>
+      <Header name={person.fullName} themeButton={themeButton} />
 
       <main id="main" tabIndex={-1}>
-        <section className="hero">
-          <img src="./profile.jpg" alt="" width="104" height="104" />
-          <h1>{person.fullName}</h1>
-          <p className="hero-role">
-            {[person.title, person.currentCompany].filter(Boolean).join(' at ')}
-            {person.location && <span>{person.location}</span>}
-          </p>
-          <p className="hero-summary">{person.summary}</p>
-          <div className="actions">
-            {person.email && <a className="button" href={`mailto:${person.email}`}>Email me</a>}
-            {hasResume ? (
-              <a className="button secondary" href={person.resumeUrl} target="_blank" rel="noopener noreferrer">
-                View résumé
-              </a>
-            ) : (
-              <button type="button" className="button secondary" onClick={() => window.print()}>
-                Print résumé
-              </button>
-            )}
-          </div>
-        </section>
-
-        {metrics.length > 0 && (
-          <section className="metrics" aria-label="Highlights">
-            {metrics.map((metric) => (
-              <div key={metric.metricValue}>
-                <strong>{metric.metricValue}</strong>
-                <p>{metric.description}</p>
+        <div className="intro">
+          <section className="hero">
+            <div className="hero-text">
+              <h1>{person.fullName}</h1>
+              <p className="hero-role">
+                {[person.title, person.currentCompany].filter(Boolean).join(' at ')}
+                {person.location && <span>{person.location}</span>}
+              </p>
+              <p className="hero-summary">{person.summary}</p>
+              <div className="actions">
+                {person.email && <a className="button" href={`mailto:${person.email}`}>Email me</a>}
+                {hasResume ? (
+                  <a className="button secondary" href={person.resumeUrl} target="_blank" rel="noopener noreferrer">
+                    View resume
+                  </a>
+                ) : (
+                  <button type="button" className="button secondary" onClick={() => window.print()}>
+                    Print resume
+                  </button>
+                )}
               </div>
-            ))}
+            </div>
+            <img src="./profile.jpg" alt="" width="400" height="400" />
           </section>
-        )}
+
+          {metrics.length > 0 && (
+            <section className="metrics" aria-label="Highlights">
+              {metrics.map((metric) => (
+                <div key={metric.metricValue}>
+                  <strong>{metric.metricValue}</strong>
+                  <p>{metric.description}</p>
+                </div>
+              ))}
+            </section>
+          )}
+        </div>
 
         <Section id="experience" title="Experience">
           {experiences.map((job) => (
@@ -200,7 +287,6 @@ export default function Portfolio({ data, themeButton }) {
 
       <footer className="site-footer">
         <span>© {year} {person.fullName}</span>
-        <a href="#admin">Admin</a>
       </footer>
     </div>
   );

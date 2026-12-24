@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as api from './services/api.js';
 
 const TOKEN_KEY = 'ayush_admin_token';
@@ -12,7 +12,7 @@ const PROFILE_FIELDS = [
   ['email', 'Email', 'email'],
   ['phone', 'Phone', 'tel'],
   ['location', 'Location'],
-  ['resumeUrl', 'Résumé URL'],
+  ['resumeUrl', 'Resume URL'],
   ['linkedInUrl', 'LinkedIn URL'],
   ['githubUrl', 'GitHub URL'],
 ];
@@ -63,28 +63,59 @@ function ItemList({ items, busy, onDelete }) {
 
 function Login({ onLogin, notice }) {
   const [error, setError] = useState(notice);
-  const [busy, setBusy] = useState(false);
+  const [state, setState] = useState('idle'); // idle, checking, wrong, right
+  const input = useRef(null);
+  const timer = useRef();
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   const submit = async (event) => {
     event.preventDefault();
-    const { username, password } = formValues(event.currentTarget);
-    setBusy(true);
+    if (state === 'checking' || state === 'right') return;
+    setState('checking');
     setError('');
     try {
-      onLogin((await api.login(username.trim(), password)).token);
+      const { token } = await api.login(input.current.value);
+      setState('right');
+      timer.current = setTimeout(() => onLogin(token), 900); // let the unlock animation finish
     } catch (e) {
       setError(e.message);
-      setBusy(false);
+      setState('wrong');
+      input.current.select();
     }
   };
 
   return (
-    <form className="login" onSubmit={submit}>
-      <h1>Sign in</h1>
-      <Field label="Username" name="username" autoComplete="username" required autoFocus />
-      <Field label="Password" name="password" type="password" autoComplete="current-password" required />
-      {error && <p className="error" role="alert">{error}</p>}
-      <button className="button" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+    <form className={`login ${state}`} onSubmit={submit}>
+      <svg className="lock" viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="22" pathLength="1" />
+        <g className="padlock">
+          <path className="shackle" d="M19 22v-4a5 5 0 0 1 10 0v4" />
+          <rect x="16" y="22" width="16" height="12" rx="2.5" />
+        </g>
+        <path className="check" d="M16 24.5l5.5 5.5L32.5 19" pathLength="1" />
+      </svg>
+      <h1>{state === 'right' ? 'Welcome back' : 'Admin'}</h1>
+      <label className="field">
+        <span>Password</span>
+        <input
+          ref={input}
+          type="password"
+          name="password"
+          autoComplete="current-password"
+          required
+          autoFocus
+          readOnly={state === 'checking' || state === 'right'}
+          aria-invalid={state === 'wrong'}
+          aria-describedby="login-error"
+          onChange={() => {
+            if (state !== 'wrong') return;
+            setState('idle');
+            setError('');
+          }}
+        />
+      </label>
+      <p id="login-error" className="error" role="alert">{error}</p>
+      <button className="button">{state === 'checking' ? 'Checking…' : 'Unlock'}</button>
     </form>
   );
 }

@@ -42,6 +42,12 @@ export default function App() {
     };
   }, []);
 
+  // The content renders after the browser has looked for the #section, so scroll to it here.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView();
+  }, []);
+
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark';
     localStorage.setItem(THEME_KEY, next);

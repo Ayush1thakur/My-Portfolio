@@ -30,8 +30,8 @@ async function request(path, { method = 'GET', token, body } = {}) {
 
 export const fetchPortfolio = () => request('/portfolio');
 
-export const login = (username, password) =>
-  request('/auth/login', { method: 'POST', body: { username, password } });
+export const login = (password) =>
+  request('/auth/login', { method: 'POST', body: { password } });
 export const verifySession = (token) => request('/auth/verify', { token });
 export const logout = (token) => request('/auth/logout', { method: 'POST', token });
 

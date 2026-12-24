@@ -24,7 +24,7 @@ public class AuthController {
         this.rateLimiter = rateLimiter;
     }
 
-    public record LoginRequest(@NotBlank String username, @NotBlank String password) {
+    public record LoginRequest(@NotBlank String password) {
     }
 
     @PostMapping("/login")
@@ -36,16 +36,16 @@ public class AuthController {
                     .body(ApiResponse.error("Too many failed attempts. Try again in 15 minutes."));
         }
 
-        String token = authService.authenticate(request.username(), request.password()).orElse(null);
+        String token = authService.authenticate(request.password()).orElse(null);
         if (token == null) {
             rateLimiter.recordFailure(client);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(ApiResponse.error("Incorrect username or password."));
+                    .body(ApiResponse.error("Incorrect password."));
         }
 
         rateLimiter.reset(client);
         return ResponseEntity.ok(ApiResponse.ok("Signed in",
-                Map.of("token", token, "username", request.username(), "role", "ROLE_ADMIN")));
+                Map.of("token", token, "role", "ROLE_ADMIN")));
     }
 
     @GetMapping("/verify")

@@ -33,7 +33,7 @@ class ApiTests {
     @Autowired AuthService auth;
 
     private String token() {
-        return auth.authenticate("tester", "test-password").orElseThrow();
+        return auth.authenticate("test-password").orElseThrow();
     }
 
     private MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {
@@ -43,7 +43,7 @@ class ApiTests {
 
     private MockHttpServletRequestBuilder login(String password, String address) {
         return post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"tester\",\"password\":\"" + password + "\"}")
+                .content("{\"password\":\"" + password + "\"}")
                 .with(request -> {
                     request.setRemoteAddr(address);
                     return request;
@@ -86,13 +86,13 @@ class ApiTests {
         AuthService legacy = new AuthService(users, "legacy", "", Duration.ofHours(1));
         legacy.initAdminUser();
         assertTrue(users.findByUsername("legacy").orElseThrow().getPassword().startsWith("$2"));
-        assertTrue(legacy.authenticate("legacy", "old-password").isPresent());
+        assertTrue(legacy.authenticate("old-password").isPresent());
     }
 
     @Test
     void sessionsExpire() {
         AuthService expiring = new AuthService(users, "tester", "test-password", Duration.ZERO);
-        String token = expiring.authenticate("tester", "test-password").orElseThrow();
+        String token = expiring.authenticate("test-password").orElseThrow();
         assertFalse(expiring.validateAdminToken(token));
     }
 

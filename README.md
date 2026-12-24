@@ -30,7 +30,6 @@ Backend, on `http://localhost:8081` (PowerShell):
 
 ```powershell
 cd backend
-$env:ADMIN_PASSWORD="choose-a-password"
 ./mvnw.cmd spring-boot:run
 ```
 
@@ -42,6 +41,8 @@ npm install
 npm run dev
 ```
 
+To keep a local admin password, create `backend/.env.properties` (ignored by Git) containing `ADMIN_PASSWORD=your-password`.
+
 Tests: `./mvnw.cmd test` in `backend/`.
 
 ## Configuration
@@ -51,7 +52,7 @@ Backend environment variables:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `ADMIN_PASSWORD` | none | Admin password, applied on every start. If unset, an existing account keeps its password and a new account gets a random one, printed in the log. |
-| `ADMIN_USERNAME` | `Ayush` | Admin username |
+| `ADMIN_USERNAME` | `Ayush` | Name of the admin account in the database |
 | `CORS_ALLOWED_ORIGINS` | `*` | Comma-separated sites allowed to call the API |
 | `H2_CONSOLE_ENABLED` | `false` | Enables `/h2-console` for local debugging |
 | `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | in-memory H2 | Database connection |

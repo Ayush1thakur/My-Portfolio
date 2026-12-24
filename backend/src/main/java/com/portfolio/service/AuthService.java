@@ -37,8 +37,6 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     private final Map<String, TokenSession> activeSessions = new ConcurrentHashMap<>();
     private final SecureRandom secureRandom = new SecureRandom();
-    // Compared against when the username is unknown, so both cases take the same time.
-    private final String dummyHash = passwordEncoder.encode(randomToken(16));
 
     public AuthService(UserRepository userRepository,
                        @Value("${app.admin.username}") String adminUsername,
@@ -81,10 +79,10 @@ public class AuthService {
         }
     }
 
-    public Optional<String> authenticate(String username, String password) {
-        User user = userRepository.findByUsername(username).orElse(null);
-        String hash = user != null ? user.getPassword() : dummyHash;
-        if (!passwordEncoder.matches(password, hash) || user == null) return Optional.empty();
+    /** There is a single admin account, so signing in needs only its password. */
+    public Optional<String> authenticate(String password) {
+        User user = userRepository.findByUsername(adminUsername).orElseThrow();
+        if (!passwordEncoder.matches(password, user.getPassword())) return Optional.empty();
 
         activeSessions.values().removeIf(TokenSession::isExpired);
         String token = randomToken(32);
